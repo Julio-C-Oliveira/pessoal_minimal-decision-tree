@@ -214,3 +214,38 @@ Decomposição exata da memória estática (`.bss` + buffer half-duplex de comun
 1. **Fed-VFDT (`STATS-MERGE`) como Oráculo Estatístico em Non-IID (Trade-off de Buffer TX):** Ao fundir estatísticas suficientes exatas (Chan/Welford, histogramas, contagens de classe e slots de regressão) na folha global, o Modo 2B reconstrói fielmente a distribuição global mesmo quando clientes individuais enxergam apenas 1–2 classes ou faixas estreitas de $y$ sob `Dirichlet(0.3)`, aproximando-se do **Centralized Oracle** — com o custo explícito de exigir um buffer de comunicação proporcional ao tamanho das folhas ativas (chegando a **59.5 KB** de buffer TX e **125.0 KB** totais no Covertype).
 2. **Fed-VFDT Coordenado (`QUORUM` / `MAJORITY` / `BEST-MERIT`) — Menor Custo de Rede e Menor Buffer RAM:** Transmite apenas propostas leves de split e comandos incrementais (`~100–560 B/cliente/rodada`), exigindo um buffer TX/RX diminuto (`< 1 KB` observado) e mantendo a SRAM total no cliente em no máximo **66.3 KB** mesmo em 54 features — ideal para links LPWAN/LoRa/BLE e MCUs de SRAM estrita.
 3. **Fed-Forest (`TOP_M` / `ROUND_ROBIN`) — Resiliência Assíncrona com Buffer Contido:** Cada cliente evolui sua árvore local de forma assíncrona e recebe um micro-ensemble compactado ($M=5$ árvores BFS, ~1.3 KB/árvore), elevando consistentemente a generalização global sobre `Local-Only` em Non-IID (especialmente em regressão contínua) enquanto mantém o conjunto completo **Modelo + Comunicação** abaixo de 100 KB no cliente (pico real **81.0 KB** no Covertype) e servidor enxuto (`16` árvores compactas).
+
+<!-- PLOTS:START -->
+## 8. Análise Visual dos Resultados (float32)
+
+> Gráficos gerados automaticamente a partir de [`federated_benchmark_results.json`](federated_benchmark_results.json) via `make bench-plots` (sem necessidade de re-executar a simulação).
+
+### 8.1 Generalização Global: Non-IID (`Dirichlet α=0.3`) vs IID
+
+![Generalização Global Non-IID vs IID](plots/federated/01_non_iid_vs_iid_performance.png)
+
+- **Recuperação em Classificação (Painéis A–B):** Sob `Dirichlet(0.3)`, o modelo isolado (`Local-Only`) sofre colapso severo de generalização global. O aprendizado federado recupera entre **+9.7 pp e +34.6 pp** sobre `Local-Only` nos 4 datasets de classificação, aproximando-se do **Centralized Oracle**. No regime **IID**, a lacuna entre estratégias encolhe, confirmando que a heterogeneidade estatística é o principal teste de estresse do protocolo.
+- **Recuperação em Regressão Contínua (Painéis C–D):** Expressando o erro como razão `MAE / MAE_oracle` (onde `1.0×` representa o Oráculo Central), a melhor estratégia federada reduz o MAE em **11.5% a 54.9%** frente ao `Local-Only` sob Non-IID, com destaque para **`Fed-Forest`** em **Bikes**, **Appliances Energy** e **NYC Taxi**.
+
+### 8.2 Fronteira de Pareto: Tráfego de Rede vs Ganho Federado (Non-IID)
+
+![Pareto Comunicação vs Desempenho](plots/federated/02_comm_vs_performance_pareto.png)
+
+- **Três Regimes de Banda Bem Separados:** O eixo logarítmico revela uma separação limpa de ~2 ordens de grandeza no tráfego por cliente/rodada:
+  - **`Fed-VFDT Coordenado`:** apenas **114–564 B/cliente/rodada** (ideal para links LPWAN/LoRa/BLE).
+  - **`Fed-Forest (M=5)`:** intermediário com **738–3865 B/cliente/rodada**, oferecendo excelente relação custo-benefício em regressão Non-IID.
+  - **`Fed-VFDT (STATS-MERGE)`:** **2031–53092 B/cliente/rodada**, trocando maior volume de payload pela reconstrução estatística quase exata do oráculo em classificação de alta dimensionalidade.
+
+### 8.3 Decomposição de RAM Estática: Modelo vs Comunicação (Cliente e Servidor)
+
+![Decomposição de RAM Cliente e Servidor](plots/federated/03_ram_budget_decomposition.png)
+
+- **Validação do Teto de 100 KB em MCUs (Painel A):** As barras empilhadas isolam exatamente o peso do modelo (`Mod`) frente ao buffer de rede e coordenação (`Com`). Tanto **`Fed-VFDT Coordenado`** (pico **66.3 KB**) quanto **`Fed-Forest`** (pico **81.0 KB**) permanecem integralmente abaixo da linha vermelha de **100 KB (ESP32)** em todos os 8 datasets.
+- **Custo do Buffer Monolítico no `Stats-Merge` (Painéis A–B):** Em alta dimensionalidade (`Covertype`, 54 features / 7 classes), o buffer TX/RX monolítico eleva **`Stats-Merge`** para **125.0 KB** no cliente, evidenciando o trade-off explícito entre RAM de comunicação e reconstrução estatística exata.
+
+### 8.4 Matriz de Recuperação Relativa ao Oráculo sob Non-IID
+
+![Mapa de Calor de Recuperação ao Oráculo em Non-IID](plots/federated/04_strategy_heatmap_non_iid.png)
+
+- **Visão Matricial por Paradigma:** A matriz normaliza cada estratégia entre `0%` (`Local-Only`) e `100%` (`Centralized Oracle`). Fica visualmente nítida a especialização complementar dos paradigmas: **`Fed-VFDT (STATS-MERGE)`** domina classificação Non-IID (recuperando quase 100% do gap no **SEA** e **Covertype**), enquanto **`Fed-Forest (TOP_M / RR)`** domina regressão contínua Non-IID (**Bikes**, **Appliances Energy** e **NYC Taxi**), evitando a variância de folhas únicas sob partições de quantis desbalanceados.
+<!-- PLOTS:END -->

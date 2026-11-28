@@ -434,8 +434,13 @@ def generate_markdown_report(
     meta = results["experiment"]
     datasets_res = results["datasets"]
 
+    precision = str(meta.get("precision", "float32")).lower()
+    is_q16 = "q16" in precision or "fixed" in precision
+    prec_title = " — Ponto Fixo Q16.16 (Zero-Libm)" if is_q16 else ""
+    prec_hw = "`Q16.16` (`-DHT_USE_FIXED_POINT`, zero-`libm`)" if is_q16 else "`float32`"
+
     lines: List[str] = []
-    lines.append("# Relatório do Benchmark Federado Multi-Cliente (8 Datasets Reais — Non-IID & IID)")
+    lines.append(f"# Relatório do Benchmark Federado Multi-Cliente (8 Datasets Reais — Non-IID & IID{prec_title})")
     lines.append("")
     lines.append(
         "Avaliação experimental completa dos dois paradigmas federados do **kansho** em **C11 puro (zero-malloc)** "
@@ -452,7 +457,7 @@ def generate_markdown_report(
     lines.append(f"- **Rodadas de Comunicação ($R$):** `{meta['rounds']}` rodadas síncronas por stream")
     lines.append(f"- **Regime Non-IID:** Particionamento `Dirichlet(alpha={meta['alpha']})` (sobre classes em classificação; sobre 10 quantis do alvo $y$ em regressão; `seed={meta['seed']}`)")
     lines.append(f"- **Regime IID:** Particionamento aleatório uniforme entre os $K={meta['n_clients']}$ clientes (`seed={meta['seed']}`)")
-    lines.append("- **Perfil de Hardware (MCU Tier 8):** `HT_MAX_ACTIVE_LEAVES=8`, `HT_MAX_NODES=128`, `HT_COMPACT_MAX_NODES=64`, `HT_FED_FOREST_MAX_TREES=5`, `HT_FED_SERVER_MAX_TREES=16`, `HT_FED_SERVER_MAX_PROPOSALS=128`, `float32`, **zero `malloc` em runtime**.")
+    lines.append(f"- **Perfil de Hardware (MCU Tier 8):** `HT_MAX_ACTIVE_LEAVES=8`, `HT_MAX_NODES=128`, `HT_COMPACT_MAX_NODES=64`, `HT_FED_FOREST_MAX_TREES=5`, `HT_FED_SERVER_MAX_TREES=16`, `HT_FED_SERVER_MAX_PROPOSALS=128`, {prec_hw}, **zero `malloc` em runtime**.")
     lines.append("- **Hiperparâmetros:** Reuso direto dos hiperparâmetros ótimos `kansho_t8` de `main_benchmark/main_benchmark.py` (com `client_grace = max(20, grace // K)` para manter ritmo de splits comparável ao volume local).")
     lines.append(f"- **Consenso Fed-VFDT (Fiel ao Paper IEEE ICTAI 2025):** `HT_FED_THRESH_MAX_MERIT`, `require_locally_ready=true`, `QUORUM` por atributo (`min_quorum={meta['quorum']}`), `MAJORITY` por pluralidade (`min_quorum=2`), `BEST-MERIT` (`max(G_k)`, `min_quorum=2`).")
     lines.append("- **Avaliação Global:** Todos os $K$ clientes finais são avaliados no conjunto de teste global (`*_test.csv`); as métricas de holdout reportam a média dos $K$ clientes (medindo generalização global real sob viés local Non-IID).")

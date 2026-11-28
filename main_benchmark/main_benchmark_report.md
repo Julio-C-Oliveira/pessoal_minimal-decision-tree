@@ -73,3 +73,37 @@ Este documento consolida a avaliação experimental dos **8 datasets emblemátic
 1. **Equilíbrio Preditivo dos Melhores Parâmetros:** A aplicação dos hiperparâmetros ótimos identificados na suíte de busca estratificada permitiu que os três tiers do Kansho atingissem desempenhos de ponta em todos os 8 datasets, sem redundância entre variantes cruas e tratadas.
 2. **Eficiência e Velocidade do C11:** Kansho processou cada amostra completa entre **$0,23\,\mu\text{s}$ e $6,37\,\mu\text{s}$**, entregando speedups de **$100\times$ a mais de $2.000\times$** frente ao River em Python.
 3. **Orçamento Rigoroso $\le 1\text{ MB}$ e Baixo Consumo Ativo:** Mesmo nos datasets de maior dimensionalidade (Forest Covertype e Appliances Energy), a alocação estática no Tier 40 foi mantida confortavelmente abaixo do teto de 1 MB ($390.5\text{ KB}$ e $338.1\text{ KB}$ respectivamente), graças à compactação de estruturas da v0.4.1. Além disso, a **RAM ativa (pico usado)** durante a operação contínua é ainda menor (ex: $\le 74.5\text{ KB}$ no Tier 8 e $\le 36.6\text{ KB}$ no Tier 4), permitindo execução serena em MCUs como ESP32 e Cortex-M3 com zero `malloc` em runtime.
+
+<!-- PLOTS:START -->
+## 5. Análise Visual dos Resultados
+
+> Gráficos gerados automaticamente a partir de [`main_benchmark_report_results.json`](main_benchmark_report_results.json) via `make bench-plots` (sem necessidade de re-executar a simulação).
+
+### 5.1 Desempenho Preditivo Multi-Tier vs Competidores
+
+![Desempenho Preditivo Multi-Tier](plots/main/01_predictive_performance.png)
+
+- **Classificação (Painel A):** O **Kansho High Tier (`Tier 256` / `Tier 40`)** supera ou empata com o **River** em **4 de 4 datasets** de classificação, mantendo alinhamento estreito entre `Holdout Accuracy` e `Macro F1` (losangos escuros). Mesmo os perfis ultracompactos (`Tier 8` e `Tier 4`) preservam acurácia competitiva — destacando-se no **Airlines**, onde a regularização implícita de poucas folhas eleva a generalização para **77.19%** (`Tier 4`) frente a **68.37%** do River.
+- **Regressão Contínua (Painel B):** Em $R^2$ médio nos 4 datasets de regressão, o **Kansho High Tier** atinge **0.735** contra **0.726** do River (superando o River em **Bikes** e **NYC Taxi**, e empatando em **Appliances Energy**). Já os tiers extremos (`Tier 8` e `Tier 4`) mostram a trade-off esperada em regressão não-linear complexa (como **Bikes** e **NYC Taxi**), onde um teto de apenas 4–8 folhas limita o particionamento fino do espaço contínuo.
+
+### 5.2 Orçamento de Memória Embarcada e Peak Process RSS
+
+![Orçamento de Memória e Peak RSS](plots/main/02_memory_footprint.png)
+
+- **SRAM Estática vs RAM Ativa (Painel A):** Todas as configurações do Kansho respeitam com folga o teto de **1 MB** (pico máximo de **740 KB** no High Tier, **74.5 KB** no Tier 8 — abaixo da linha de **100 KB / ESP32** — e **37.5 KB** no Tier 4 — abaixo de **64 KB / Cortex-M3**). Os marcadores horizontais (`—`) revelam que o pico de **RAM ativa realmente utilizada** é ainda menor que o pool estático reservado. Em contraste, o River chega a **56.5 MB** no Covertype (~148× maior que o Kansho Tier 40).
+- **Peak Process RSS do SO (Painel B):** O processo isolado em C11 puro consome entre **2.7 MB e 3.5 MB** de RSS total, contra **128.1 MB a 204.3 MB** dos ambientes Python (`Scikit-Learn` e `River`) — uma redução de **40× a 65×** na pegada total de processo.
+
+### 5.3 Latência por Amostra e Speedup Computacional
+
+![Latência e Speedup vs River](plots/main/03_latency_speedup.png)
+
+- **Latência End-to-End (Painel A):** Em escala logarítmica, o Kansho opera consistentemente na faixa de **0.26 µs a 9.66 µs/amostra**, superando inclusive o tempo amortizado do Scikit-Learn em lote na grande maioria dos datasets e mantendo de **2 a 3 ordens de grandeza** de vantagem sobre o River em Python.
+- **Speedup sobre o River (Painel B):** O ganho de velocidade do Kansho varia de **56.2× a 1595.9×** (mediana de **682×** no `Tier 8`), ultrapassando a barreira de **1.000×** em **Electricity (T8)**, **Friedman #1 (T8/T4)** e **Bikes (T8/T4)**.
+
+### 5.4 Fronteira de Eficiência Multi-Objetivo (Pareto)
+
+![Fronteira de Pareto Eficiência vs RAM e Latência](plots/main/04_pareto_efficiency.png)
+
+- **Dominância de Pareto:** Normalizando cada dataset pelo seu melhor modelo (`100%`), o **Kansho High Tier** retém em média **95.4%** do melhor desempenho global (acima dos **92.8%** do River), enquanto exige ordens de grandeza menos RAM e latência.
+- **Trajetória de Escalonamento (`Tier 4 → Tier 8 → High`):** A curva tracejada ilustra o compromisso contínuo entre capacidade e recursos: o **`Tier 8`** (**79.5%** de retenção média, ≤ 74.5 KB) e o **`Tier 4`** (**75.7%**, ≤ 37.5 KB) ocupam o canto superior esquerdo de eficiência extrema para microcontroladores com SRAM restrita.
+<!-- PLOTS:END -->

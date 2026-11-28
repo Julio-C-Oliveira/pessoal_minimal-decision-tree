@@ -696,3 +696,29 @@ Suíte automatizada de exploração de hiperparâmetros comparando **Kansho**, *
 
 1. **Análise por Tier:** O ranking estratificado revela que configurações ideais para 256 folhas frequentemente diferem daqueles necessários para evitar subajuste em 4 ou 8 folhas.
 2. **Eficiência:** O uso de latência como desempate garante que configurações computacionalmente custosas que entreguem ganhos marginais de acurácia sejam penalizadas.
+
+<!-- PLOTS:START -->
+## Análise Visual Consolidada (3892 Experimentos)
+
+> Gráficos gerados automaticamente a partir de [`hyperparam_results.json`](hyperparam_results.json) (3892 trials totais, sendo 1252 do Kansho C11) via `make bench-plots` (sem necessidade de re-executar a busca).
+
+### 1. Fronteiras de Pareto: Escalonamento por Tier e Orçamento de SRAM
+
+![Fronteiras de Pareto por Tier nos 8 Datasets](plots/hyperparam/01_tier_pareto_frontiers.png)
+
+- **Saturação Rápida em Classificação (Linha Superior):** Nos 4 datasets de classificação, a curva de Pareto atinge o platô ótimo muito antes do teto de 1 MB: o **`Tier 8`** já retém em média **99.3%** da acurácia máxima do Kansho, igualando ou superando o melhor **River** (linha tracejada roxa) dentro de **64–100 KB** de SRAM.
+- **Sensibilidade à Capacidade em Regressão (Linha Inferior):** Em regressão não-linear contínua (**Friedman #1**, **Bikes**, **Appliances Energy** e **NYC Taxi**), expandir de `Tier 4`/`Tier 8` até `Tier 16`–`Tier 256` produz ganhos claros de $R^2$ até igualar ou superar o melhor **River** ainda abaixo de **1 MB** — guiando diretamente a escolha do tier conforme a SRAM do MCU alvo.
+
+### 2. Sensibilidade Marginal de Hiperparâmetros do Kansho
+
+![Sensibilidade Marginal de Hiperparâmetros](plots/hyperparam/02_hyperparam_sensitivity.png)
+
+- **Classificação (Painel A):** Os hiperparâmetros do Kansho apresentam alta estabilidade em classificação (medianas entre **95% e 99%** do ótimo do dataset para `Tier ≥ 4`). O preditor **`leaf_prediction = nba`** (Naive Bayes Adaptive), o observador **`gaussian`** e períodos de graça mais ágeis (**`grace_period = 50`**) lideram a mediana com dispersão interquartil estreita, enquanto **`nb`** puro sofre maior variância sob desbalanceamento.
+- **Regressão Contínua (Painel B):** A sensibilidade é significativamente mais acentuada: o observador **`gaussian`** supera **`histogram`** por mais de **10 pontos percentuais** na mediana, **`leaf_prediction = adaptive`** e **`leaf_normalize = True`** elevam consistentemente o $R^2$ relativo, e **`reg_num_slots = 16`** confirma-se como o ponto ótimo de granularidade frente a `8` ou `32` slots.
+
+### 3. Panorama de Eficiência: Latência vs Desempenho entre Motores
+
+![Eficiência Latência vs Desempenho entre Motores](plots/hyperparam/03_engine_latency_tradeoff.png)
+
+- **Separação Estrutural de Latência:** Considerando todos os **3892 trials**, o **Kansho C11** opera com latência mediana de **1.24 µs/amostra** frente a **7.19 µs/amostra** do **Scikit-Learn** e **537.8 µs/amostra** do **River** (~434× mais rápido na mediana), concentrando sua nuvem de soluções no quadrante superior esquerdo (alta precisão + latência sub-10 µs).
+<!-- PLOTS:END -->

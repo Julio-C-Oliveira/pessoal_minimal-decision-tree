@@ -40,6 +40,10 @@ main_benchmark/
 ├── federated_benchmark.py         # Orquestrador federado multi-cliente nos 8 datasets (Non-IID Dirichlet α=0.3 & IID)
 ├── fed_c_runner.c                 # Executor C11 zero-malloc para os modos Fed-Forest, Fed-VFDT (Coord & Merge), Local e Central
 ├── tune_hyperparams.py            # Orquestrador de busca e sensibilidade de hiperparâmetros (C11 vs River vs Sklearn)
+├── fixed_point_benchmark.py       # Orquestrador de paridade A/B: float32 vs Q16.16 Zero-Libm
+├── generate_plots.py              # Gerador desacoplado de gráficos PNG a partir dos JSONs (sem re-rodar simulações)
+├── plotting/                      # Módulos matplotlib por suíte + atualizador idempotente dos relatórios
+├── plots/                         # Gráficos PNG gerados por suíte (main, fixed_point, federated, federated_fixed_point, hyperparam)
 ├── prepare_datasets.py            # Gerador e formatador padronizado dos 8 datasets
 ├── README.md                      # Este documento explicativo
 ├── main_benchmark_report.md       # Relatório detalhado gerado com tabelas de acurácia, nós, RAM e speedup
@@ -116,6 +120,23 @@ Ou execução direta via Python:
 
 # Avaliação focada em um motor específico:
 ./.venv/bin/python main_benchmark/tune_hyperparams.py --dataset friedman --engine c11 --n-iter 15
+```
+
+### Geração Desacoplada de Gráficos PNG (`generate_plots.py`)
+Para gerar/atualizar os 18 gráficos PNG e suas seções explicativas nos 5 relatórios diretamente a partir dos JSONs já salvos (sem re-executar nenhuma simulação):
+```bash
+make bench-plots
+```
+Ou diretamente via Python com filtros de suíte, resolução e controle de atualização dos `.md`:
+```bash
+# Gerar todas as 5 suítes (220 DPI padrão):
+./.venv/bin/python main_benchmark/generate_plots.py
+
+# Gerar apenas suítes específicas:
+./.venv/bin/python main_benchmark/generate_plots.py --suite main,fixed,federated
+
+# Apenas regenerar PNGs em 300 DPI sem modificar os relatórios Markdown:
+./.venv/bin/python main_benchmark/generate_plots.py --dpi 300 --no-update-reports
 ```
 
 ---

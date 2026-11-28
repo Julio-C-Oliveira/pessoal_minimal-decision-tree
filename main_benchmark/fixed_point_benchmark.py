@@ -115,21 +115,24 @@ def build_runner_binary(
 
 def generate_markdown_report(results: List[Dict[str, Any]], report_path: str) -> None:
     lines: List[str] = []
-    lines.append("# Fixed-Point Q16.16 vs Float32 Benchmark Report (Phase 8 — Delivery 8.5)")
+    lines.append("# Relatório do Benchmark de Ponto Fixo: Q16.16 vs Float32 (Fase 8 — Entrega 8.5)")
     lines.append("")
     lines.append(
-        "Direct A/B parity evaluation across all 8 flagship datasets of `main_benchmark/data/` "
-        "comparing **IEEE 754 `float32`** vs **Zero-Libm `Q16.16` Fixed-Point (`-DHT_USE_FIXED_POINT`)** "
-        "using identical tuned hyperparameters on both **High Tier (`Tier 256` / `Tier 40`)** and **MCU `Tier 4`**."
+        "Avaliação direta de paridade A/B nos **8 datasets emblemáticos** de `main_benchmark/data/` "
+        "comparando **IEEE 754 `float32`** contra **Ponto Fixo `Q16.16` Zero-Libm (`-DHT_USE_FIXED_POINT`)** "
+        "com hiperparâmetros otimizados idênticos tanto no **High Tier (`Tier 256` / `Tier 40`)** quanto no **MCU `Tier 4`**."
     )
     lines.append("")
 
-    for tier_key, tier_title in [("high", "High Tier (Tier 256 / Tier 40)"), ("tier4", "MCU Tier 4 (4 Active Leaves / 64 Nodes)")]:
+    for tier_key, tier_title in [
+        ("high", "1. High Tier (Tier 256 / Tier 40 — Capacidade Alta <= 1 MB)"),
+        ("tier4", "2. MCU Tier 4 (4 Folhas Ativas / 64 Nós — Perfil <= 64 KB SRAM)"),
+    ]:
         lines.append(f"## {tier_title}")
         lines.append("")
-        lines.append("### Classification Datasets (4)")
+        lines.append("### Datasets de Classificação (4)")
         lines.append("")
-        lines.append("| Dataset | Float32 Holdout Acc | Q16.16 Holdout Acc | Delta Acc (pp) | Float32 Preq Acc | Q16.16 Preq Acc | Float32 Nodes | Q16.16 Nodes | Float32 RAM (KB) | Q16.16 RAM (KB) | Float32 us/s | Q16.16 us/s |")
+        lines.append("| Dataset | Float32 Holdout Acc | Q16.16 Holdout Acc | Delta Acc (pp) | Float32 Preq Acc | Q16.16 Preq Acc | Nós Float32 | Nós Q16.16 | RAM Float32 (KB) | RAM Q16.16 (KB) | Latência Float32 (µs) | Latência Q16.16 (µs) |")
         lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
 
         for row in results:
@@ -146,9 +149,9 @@ def generate_markdown_report(results: List[Dict[str, Any]], report_path: str) ->
             )
 
         lines.append("")
-        lines.append("### Regression Datasets (4)")
+        lines.append("### Datasets de Regressão Contínua (4)")
         lines.append("")
-        lines.append("| Dataset | Float32 MAE | Q16.16 MAE | Delta MAE | Float32 RMSE | Q16.16 RMSE | Float32 R² | Q16.16 R² | Float32 Nodes | Q16.16 Nodes | Float32 us/s | Q16.16 us/s |")
+        lines.append("| Dataset | Float32 MAE | Q16.16 MAE | Delta MAE | Float32 RMSE | Q16.16 RMSE | Float32 $R^2$ | Q16.16 $R^2$ | Nós Float32 | Nós Q16.16 | Latência Float32 (µs) | Latência Q16.16 (µs) |")
         lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
 
         for row in results:

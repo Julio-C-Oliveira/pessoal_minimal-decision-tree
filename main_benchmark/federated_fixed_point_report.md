@@ -1,6 +1,6 @@
-# Relatório do Benchmark Federado Multi-Cliente (8 Datasets Reais — Non-IID & IID)
+# Relatório do Benchmark Federado Multi-Cliente (8 Datasets Reais — Non-IID & IID — Ponto Fixo Q16.16, Zero-Libm)
 
-Avaliação experimental completa dos dois paradigmas federados do **kansho** em **C11 puro (zero-malloc)** nos **8 datasets emblemáticos** do `main_benchmark/` (4 de Classificação e 4 de Regressão Contínua), comparando **Modo 1 (`Fed-Forest`)** e **Modo 2 (`Fed-VFDT` Coordenado & Stats-Merge)** contra o baseline **Local-Only** ($K$ clientes isolados) e o **Centralized Oracle** (árvore única centralizada no Tier 8).
+Avaliação experimental completa dos dois paradigmas federados do **kansho** em **C11 puro (zero-malloc, ponto fixo `Q16.16`)** nos **8 datasets emblemáticos** do `main_benchmark/` (4 de Classificação e 4 de Regressão Contínua), comparando **Modo 1 (`Fed-Forest`)** e **Modo 2 (`Fed-VFDT` Coordenado & Stats-Merge)** contra o baseline **Local-Only** ($K$ clientes isolados) e o **Centralized Oracle** (árvore única centralizada no Tier 8).
 
 ## 1. Protocolo Experimental e Orçamento Embarcado
 
@@ -8,7 +8,7 @@ Avaliação experimental completa dos dois paradigmas federados do **kansho** em
 - **Rodadas de Comunicação ($R$):** `20` rodadas síncronas por stream
 - **Regime Non-IID:** Particionamento `Dirichlet(alpha=0.3)` (sobre classes em classificação; sobre 10 quantis do alvo $y$ em regressão; `seed=42`)
 - **Regime IID:** Particionamento aleatório uniforme entre os $K=10$ clientes (`seed=42`)
-- **Perfil de Hardware (MCU Tier 8):** `HT_MAX_ACTIVE_LEAVES=8`, `HT_MAX_NODES=128`, `HT_COMPACT_MAX_NODES=64`, `HT_FED_FOREST_MAX_TREES=5`, `HT_FED_SERVER_MAX_TREES=16`, `HT_FED_SERVER_MAX_PROPOSALS=128`, `float32`, **zero `malloc` em runtime**.
+- **Perfil de Hardware (MCU Tier 8):** `HT_MAX_ACTIVE_LEAVES=8`, `HT_MAX_NODES=128`, `HT_COMPACT_MAX_NODES=64`, `HT_FED_FOREST_MAX_TREES=5`, `HT_FED_SERVER_MAX_TREES=16`, `HT_FED_SERVER_MAX_PROPOSALS=128`, `Q16.16` (`-DHT_USE_FIXED_POINT`, zero-`libm`), **zero `malloc` em runtime**.
 - **Hiperparâmetros:** Reuso direto dos hiperparâmetros ótimos `kansho_t8` de `main_benchmark/main_benchmark.py` (com `client_grace = max(20, grace // K)` para manter ritmo de splits comparável ao volume local).
 - **Consenso Fed-VFDT (Fiel ao Paper IEEE ICTAI 2025):** `HT_FED_THRESH_MAX_MERIT`, `require_locally_ready=true`, `QUORUM` por atributo (`min_quorum=3`), `MAJORITY` por pluralidade (`min_quorum=2`), `BEST-MERIT` (`max(G_k)`, `min_quorum=2`).
 - **Avaliação Global:** Todos os $K$ clientes finais são avaliados no conjunto de teste global (`*_test.csv`); as métricas de holdout reportam a média dos $K$ clientes (medindo generalização global real sob viés local Non-IID).
@@ -214,3 +214,39 @@ Decomposição exata da memória estática (`.bss` + buffer half-duplex de comun
 1. **Fed-VFDT (`STATS-MERGE`) como Oráculo Estatístico em Non-IID (Trade-off de Buffer TX):** Ao fundir estatísticas suficientes exatas (Chan/Welford, histogramas, contagens de classe e slots de regressão) na folha global, o Modo 2B reconstrói fielmente a distribuição global mesmo quando clientes individuais enxergam apenas 1–2 classes ou faixas estreitas de $y$ sob `Dirichlet(0.3)`, aproximando-se do **Centralized Oracle** — com o custo explícito de exigir um buffer de comunicação proporcional ao tamanho das folhas ativas (chegando a **59.5 KB** de buffer TX e **125.0 KB** totais no Covertype).
 2. **Fed-VFDT Coordenado (`QUORUM` / `MAJORITY` / `BEST-MERIT`) — Menor Custo de Rede e Menor Buffer RAM:** Transmite apenas propostas leves de split e comandos incrementais (`~100–560 B/cliente/rodada`), exigindo um buffer TX/RX diminuto (`< 1 KB` observado) e mantendo a SRAM total no cliente em no máximo **66.3 KB** mesmo em 54 features — ideal para links LPWAN/LoRa/BLE e MCUs de SRAM estrita.
 3. **Fed-Forest (`TOP_M` / `ROUND_ROBIN`) — Resiliência Assíncrona com Buffer Contido:** Cada cliente evolui sua árvore local de forma assíncrona e recebe um micro-ensemble compactado ($M=5$ árvores BFS, ~1.3 KB/árvore), elevando consistentemente a generalização global sobre `Local-Only` em Non-IID (especialmente em regressão contínua) enquanto mantém o conjunto completo **Modelo + Comunicação** abaixo de 100 KB no cliente (pico real **81.1 KB** no Covertype) e servidor enxuto (`16` árvores compactas).
+
+<!-- PLOTS:START -->
+## 8. Análise Visual dos Resultados (Q16.16 Fixed-Point)
+
+> Gráficos gerados automaticamente a partir de [`federated_fixed_point_results.json`](federated_fixed_point_results.json) via `make bench-plots` (sem necessidade de re-executar a simulação).
+
+### 8.1 Generalização Global: Non-IID (`Dirichlet α=0.3`) vs IID
+
+![Generalização Global Non-IID vs IID](plots/federated_fixed_point/01_non_iid_vs_iid_performance.png)
+
+- **Recuperação em Classificação (Painéis A–B):** Sob `Dirichlet(0.3)`, o modelo isolado (`Local-Only`) sofre colapso severo de generalização global. O aprendizado federado recupera entre **+9.8 pp e +34.5 pp** sobre `Local-Only` nos 4 datasets de classificação, aproximando-se do **Centralized Oracle**. No regime **IID**, a lacuna entre estratégias encolhe, confirmando que a heterogeneidade estatística é o principal teste de estresse do protocolo.
+- **Recuperação em Regressão Contínua (Painéis C–D):** Expressando o erro como razão `MAE / MAE_oracle` (onde `1.0×` representa o Oráculo Central), a melhor estratégia federada reduz o MAE em **5.9% a 52.7%** frente ao `Local-Only` sob Non-IID, com destaque para **`Fed-Forest`** em **Bikes**, **Appliances Energy** e **NYC Taxi**.
+
+### 8.2 Fronteira de Pareto: Tráfego de Rede vs Ganho Federado (Non-IID)
+
+![Pareto Comunicação vs Desempenho](plots/federated_fixed_point/02_comm_vs_performance_pareto.png)
+
+- **Três Regimes de Banda Bem Separados:** O eixo logarítmico revela uma separação limpa de ~2 ordens de grandeza no tráfego por cliente/rodada:
+  - **`Fed-VFDT Coordenado`:** apenas **114–564 B/cliente/rodada** (ideal para links LPWAN/LoRa/BLE).
+  - **`Fed-Forest (M=5)`:** intermediário com **743–3797 B/cliente/rodada**, oferecendo excelente relação custo-benefício em regressão Non-IID.
+  - **`Fed-VFDT (STATS-MERGE)`:** **2031–53092 B/cliente/rodada**, trocando maior volume de payload pela reconstrução estatística quase exata do oráculo em classificação de alta dimensionalidade.
+
+### 8.3 Decomposição de RAM Estática: Modelo vs Comunicação (Cliente e Servidor)
+
+![Decomposição de RAM Cliente e Servidor](plots/federated_fixed_point/03_ram_budget_decomposition.png)
+
+- **Validação do Teto de 100 KB em MCUs (Painel A):** As barras empilhadas isolam exatamente o peso do modelo (`Mod`) frente ao buffer de rede e coordenação (`Com`). Tanto **`Fed-VFDT Coordenado`** (pico **66.3 KB**) quanto **`Fed-Forest`** (pico **81.1 KB**) permanecem integralmente abaixo da linha vermelha de **100 KB (ESP32)** em todos os 8 datasets.
+- **Custo do Buffer Monolítico no `Stats-Merge` (Painéis A–B):** Em alta dimensionalidade (`Covertype`, 54 features / 7 classes), o buffer TX/RX monolítico eleva **`Stats-Merge`** para **125.0 KB** no cliente, evidenciando o trade-off explícito entre RAM de comunicação e reconstrução estatística exata.
+
+### 8.4 Paridade Federada Direta: Q16.16 vs Float32 sob Non-IID
+
+![Paridade Federada Q16.16 vs Float32](plots/federated_fixed_point/04_float32_vs_q16_federated_parity.png)
+
+- **Classificação Non-IID (Painel A):** Cruzando diretamente [`federated_fixed_point_results.json`](federated_fixed_point_results.json) contra [`federated_benchmark_results.json`](federated_benchmark_results.json), **`Fed-Forest (TOP_M)`** apresenta desvio máximo de apenas **0.22 pp** entre `Q16.16` e `float32` nos 4 datasets, enquanto **`Fed-VFDT (STATS-MERGE)`** varia até **2.21 pp** (chegando a ganhar **+2.20 pp** no Airlines em `Q16.16`).
+- **Regressão Non-IID (Painel B):** Sob heterogeneidade extrema `Dirichlet(0.3)`, o arredondamento em ponto fixo pode alterar decisões de split marginais no início das rodadas — produzindo ganhos expressivos de MAE em `Fed-VFDT (QUORUM)` nos datasets **Bikes** e **Appliances Energy** (onde splits mais conservadores evitam extrapolação local) e pequenas perdas em **Friedman #1** e **Bikes (STATS-MERGE)**.
+<!-- PLOTS:END -->
