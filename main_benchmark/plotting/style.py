@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 
 
-DEFAULT_DPI = 220
+DEFAULT_DPI = 400
 
 # Colorblind-safe Okabe-Ito / Tol-inspired semantic palette
 COLORS = {

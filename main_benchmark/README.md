@@ -129,7 +129,7 @@ make bench-plots
 ```
 Ou diretamente via Python com filtros de suíte, resolução e controle de atualização dos `.md`:
 ```bash
-# Gerar todas as 5 suítes (220 DPI padrão):
+# Gerar todas as 5 suítes (400 DPI padrão):
 ./.venv/bin/python main_benchmark/generate_plots.py
 
 # Gerar apenas suítes específicas:
