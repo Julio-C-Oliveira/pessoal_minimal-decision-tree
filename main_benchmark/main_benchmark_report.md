@@ -46,7 +46,7 @@ Este documento consolida a avaliação experimental dos **8 datasets emblemátic
 ## 3. Resultados em Regressão Contínua (4 Datasets)
 
 | Dataset | Modelo / Tier | Holdout MAE | Holdout RMSE | Holdout $R^2$ | Prequential MAE | Total Nós | SRAM Estática (.bss) | RAM Ativa (Pico Usado) | RSS Treino (MB) | RSS Teste (MB) | RSS Total (MB) | Tempo/amostra (µs) | Speedup vs River |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Friedman #1** (10 feat) | Scikit-Learn (CART Batch) | 1.5375 | 1.9540 | 0.8464 | N/A | 4459 | 2076.7 KB | - | 128.8 MB | 129.1 MB | 129.1 MB | 12.35 µs | Batch |
 | **Friedman #1** (10 feat) | River HTR (Streaming) | 1.4331 | 1.8338 | 0.8647 | 1.6342 | 1 | 11987.7 KB | - | 163.6 MB | 163.6 MB | 163.6 MB | 1955.02 µs | 1.0x (baseline) |
 | **Friedman #1** (10 feat) | **Kansho Tier 256** | **1.5513** | 1.9664 | **0.8444** | 1.8804 | 51 | 485.0 KB | **41.5 KB** | 3.1 MB | 3.3 MB | **3.3 MB** | 3.08 µs | **635.4x** |
