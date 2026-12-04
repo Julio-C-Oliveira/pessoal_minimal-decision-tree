@@ -1,8 +1,14 @@
 # 12 — Taxa de Aprendizado Adaptativa por Atributo (Welford-Adaptive SGD / AdaGrad Embarcado)
 
 > **Módulo / Fase:** Fase 10 do Plano Persistente ([`docs/06_implementation_plan.md`](file:///home/julio/Documentos/pessoal_minimal-decision-tree/docs/06_implementation_plan.md))  
+> **Status:** ⏸️ **Adiada (2026-12-04)** — Ver decisão arquitetural abaixo.  
 > **Escopo Alvo:** Regressor linear nas folhas de regressão contínua (`code/include/core/ht_tree.h`, `code/src/core/ht_tree.c`, `code/tests/core/test_tree.c`, `code/tests/core/test_e2e_flow.c`)  
-> **Meta:** Introduzir pré-condicionamento diagonal e decaimento adaptativo individual por atributo (`HT_SGD_WELFORD_ADAGRAD`) no SGD das folhas (`HT_LEAF_MODEL` e `HT_LEAF_ADAPTIVE`) com **0 bytes adicionais em `ht_leaf_stats_t`** (`1.360 B` em `float32` / `Q16.16`), desacoplando a regularização Ridge ($\ell_2$) do agendamento da taxa de aprendizado e estabilizando fluxos multiescala em regressão contínua.
+> **Meta:** Introduzir pré-condicionamento diagonal e decaimento adaptativo individual por atributo no SGD das folhas (`HT_LEAF_MODEL` e `HT_LEAF_ADAPTIVE`) com **0 bytes adicionais em `ht_leaf_stats_t`** (`1.360 B` em `float32` / `Q16.16`), desacoplando a regularização Ridge ($\ell_2$) do agendamento da taxa de aprendizado e estabilizando fluxos multiescala em regressão contínua.
+
+> [!WARNING]
+> **Decisão Arquitetural (2026-12-04) — Adiamento e Revisão da Estratégia de API:**
+> A proposta original da Seção 3.1 (adicionar `ht_sgd_type_t sgd_type` em `ht_config_params_t` mantendo `HT_SGD_STANDARD` em paralelo por retrocompatibilidade) foi **descartada**, pois duplicaria a lógica do SGD em Flash (`.text`) e ainda assim alteraria `sizeof(ht_config_params_t)` / `ht_serial_header_t`.
+> Como a **substituição limpa e direta do SGD** altera o comportamento numérico em todas as regressões (testes de paridade, benchmarks contra River e `main_benchmark`), a implementação das entregas **10.2 e 10.3 foi adiada** para um upgrade de versão futuro dedicado (sem enum nem código duplicado).
 
 ---
 
