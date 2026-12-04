@@ -461,6 +461,7 @@ def generate_markdown_report(
     lines.append("- **Hiperparâmetros:** Reuso direto dos hiperparâmetros ótimos `kansho_t8` de `main_benchmark/main_benchmark.py` (com `client_grace = max(20, grace // K)` para manter ritmo de splits comparável ao volume local).")
     lines.append(f"- **Consenso Fed-VFDT (Fiel ao Paper IEEE ICTAI 2025):** `HT_FED_THRESH_MAX_MERIT`, `require_locally_ready=true`, `QUORUM` por atributo (`min_quorum={meta['quorum']}`), `MAJORITY` por pluralidade (`min_quorum=2`), `BEST-MERIT` (`max(G_k)`, `min_quorum=2`).")
     lines.append("- **Avaliação Global:** Todos os $K$ clientes finais são avaliados no conjunto de teste global (`*_test.csv`); as métricas de holdout reportam a média dos $K$ clientes (medindo generalização global real sob viés local Non-IID).")
+    lines.append("- **Direção do Tráfego de Rede:** `↑` indica **Saída / Uplink (TX)** (cliente → servidor) e `↓` indica **Entrada / Downlink (RX)** (servidor → cliente).")
     lines.append("")
 
     # Section 2: Detailed RAM Breakdown (Client & Server: Model vs Comm/Coord + Stack + Worst-Case)
@@ -583,11 +584,28 @@ def generate_markdown_report(
     )
     lines.append("")
 
+    def fmt_wire(r: Dict[str, Any]) -> Tuple[str, str]:
+        tot_kb = float(r.get("total_wire_kb", 0.0))
+        bcr = float(r.get("bytes_per_client_round", 0.0))
+        up_b = float(r.get("uplink_bytes", 0.0))
+        dn_b = float(r.get("downlink_bytes", 0.0))
+        kr = max(1, int(r.get("n_clients", meta["n_clients"])) * int(r.get("rounds", meta["rounds"])))
+        if tot_kb <= 0.0:
+            return "0.0 KB (0.0↑ / 0.0↓)", "0 B (0↑ / 0↓)"
+        up_kb = up_b / 1024.0
+        dn_kb = dn_b / 1024.0
+        up_bcr = up_b / kr
+        dn_bcr = dn_b / kr
+        return (
+            f"{tot_kb:.1f} KB ({up_kb:.1f}↑ / {dn_kb:.1f}↓)",
+            f"{bcr:.0f} B ({up_bcr:.0f}↑ / {dn_bcr:.0f}↓)",
+        )
+
     # Helper for Classification tables
     def append_classif_table(regime_key: str, title: str) -> None:
         lines.append(f"## {title}")
         lines.append("")
-        lines.append("| Dataset | Estratégia | Holdout Acc (%) | Macro F1 (%) | Prequential Acc (%) | Nós Médios | Splits | Tráfego Total | Bytes / Cli / Rod. | RAM Cli (Mod + Com) | RAM Srv (Mod + Com) |")
+        lines.append("| Dataset | Estratégia | Holdout Acc (%) | Macro F1 (%) | Prequential Acc (%) | Nós Médios | Splits | Tráfego Total (↑ / ↓) | Bytes / Cli / Rod. (↑ / ↓) | RAM Cli (Mod + Com) | RAM Srv (Mod + Com) |")
         lines.append("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
         for ds in DATASETS:
             if ds["task"] != "classification" or ds["id"] not in datasets_res:
@@ -601,8 +619,7 @@ def generate_markdown_report(
             for skey, sname in STRATEGIES:
                 r = dr["central"] if skey == "central" else reg_map[skey]
                 acc_s = f"**{r['holdout_acc']:.2f}%**" if (skey in fed_keys and abs(r["holdout_acc"] - best_fed_acc) < 1e-6) else f"{r['holdout_acc']:.2f}%"
-                wire_s = "0.0 KB" if r["total_wire_kb"] == 0 else f"{r['total_wire_kb']:.1f} KB"
-                bcr_s = "0 B" if r["bytes_per_client_round"] == 0 else f"{r['bytes_per_client_round']:.0f} B"
+                wire_s, bcr_s = fmt_wire(r)
                 cli_ram_s = fmt_ram_compact(r["client_model_kb"], r["client_coord_kb"] + r["client_comm_kb"], r["client_total_kb"])
                 srv_ram_s = fmt_ram_compact(r["server_model_kb"], r["server_coord_kb"] + r["server_comm_kb"], r["server_total_kb"])
                 lines.append(
@@ -615,7 +632,7 @@ def generate_markdown_report(
     def append_reg_table(regime_key: str, title: str) -> None:
         lines.append(f"## {title}")
         lines.append("")
-        lines.append("| Dataset | Estratégia | Holdout MAE | Holdout RMSE | Holdout $R^2$ | Prequential MAE | Nós Médios | Splits | Tráfego Total | Bytes / Cli / Rod. | RAM Cli (Mod + Com) | RAM Srv (Mod + Com) |")
+        lines.append("| Dataset | Estratégia | Holdout MAE | Holdout RMSE | Holdout $R^2$ | Prequential MAE | Nós Médios | Splits | Tráfego Total (↑ / ↓) | Bytes / Cli / Rod. (↑ / ↓) | RAM Cli (Mod + Com) | RAM Srv (Mod + Com) |")
         lines.append("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
         for ds in DATASETS:
             if ds["task"] != "regression" or ds["id"] not in datasets_res:
@@ -628,8 +645,7 @@ def generate_markdown_report(
             for skey, sname in STRATEGIES:
                 r = dr["central"] if skey == "central" else reg_map[skey]
                 mae_s = f"**{r['holdout_mae']:.4f}**" if (skey in fed_keys and abs(r["holdout_mae"] - best_fed_mae) < 1e-9) else f"{r['holdout_mae']:.4f}"
-                wire_s = "0.0 KB" if r["total_wire_kb"] == 0 else f"{r['total_wire_kb']:.1f} KB"
-                bcr_s = "0 B" if r["bytes_per_client_round"] == 0 else f"{r['bytes_per_client_round']:.0f} B"
+                wire_s, bcr_s = fmt_wire(r)
                 cli_ram_s = fmt_ram_compact(r["client_model_kb"], r["client_coord_kb"] + r["client_comm_kb"], r["client_total_kb"])
                 srv_ram_s = fmt_ram_compact(r["server_model_kb"], r["server_coord_kb"] + r["server_comm_kb"], r["server_total_kb"])
                 lines.append(

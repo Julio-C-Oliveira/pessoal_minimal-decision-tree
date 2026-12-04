@@ -18,6 +18,7 @@ from .style import (
     REGRESS_IDS,
     apply_style,
     dataset_short_name,
+    format_bytes_short,
     save_fig,
 )
 
@@ -517,6 +518,210 @@ def _plot_float32_vs_q16_parity(
     save_fig(fig, out_path, dpi=dpi)
 
 
+def _plot_uplink_downlink_traffic(
+    data: Dict[str, Any],
+    out_path: str,
+    precision_label: str,
+    dpi: int,
+) -> None:
+    """Directional network traffic chart: Uplink (TX) vs Downlink (RX) bandwidth & peak frame asymmetry."""
+    datasets = data["datasets"]
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(15.4, 5.7), gridspec_kw={"width_ratios": [1.38, 1.0]}
+    )
+
+    x = np.arange(len(ALL_DATASET_IDS))
+    names = [dataset_short_name(d) for d in ALL_DATASET_IDS]
+
+    # Panel A: Per-dataset Uplink vs Downlink (Bytes / Client / Round, log scale) for the 3 paradigms
+    paradigms = [
+        ("Fed-Forest (M=5)", COLORS["fed_forest_topm"]),
+        ("Fed-VFDT Coord.", COLORS["fed_vfdt_quorum"]),
+        ("Fed-VFDT Stats-Merge", COLORS["fed_vfdt_merge"]),
+    ]
+
+    up_vals = [[], [], []]
+    dn_vals = [[], [], []]
+    for d in ALL_DATASET_IDS:
+        ni = datasets[d]["regimes"]["non_iid"]
+        ff_rep = max((ni["fed_forest_topm"], ni["fed_forest_rr"]), key=lambda r: r["bytes_per_client_round"])
+        coord_rep = max(
+            (ni["fed_vfdt_quorum"], ni["fed_vfdt_majority"], ni["fed_vfdt_merit"]),
+            key=lambda r: r["bytes_per_client_round"],
+        )
+        merge_rep = ni["fed_vfdt_merge"]
+        for idx, rep in enumerate((ff_rep, coord_rep, merge_rep)):
+            kr = max(1, int(rep["n_clients"]) * int(rep["rounds"]))
+            up_vals[idx].append(max(float(rep["uplink_bytes"]) / kr, 1.0))
+            dn_vals[idx].append(max(float(rep["downlink_bytes"]) / kr, 1.0))
+
+    pair_centers = [-0.27, 0.0, 0.27]
+    bar_w = 0.115
+    for idx, (plbl, pcol) in enumerate(paradigms):
+        c = pair_centers[idx]
+        ax1.bar(
+            x + c - bar_w / 2.0,
+            up_vals[idx],
+            width=bar_w * 0.92,
+            color=pcol,
+            edgecolor="#FFFFFF",
+            linewidth=0.45,
+            label=f"{plbl} — Uplink ↑ (TX)",
+            zorder=3,
+        )
+        ax1.bar(
+            x + c + bar_w / 2.0,
+            dn_vals[idx],
+            width=bar_w * 0.92,
+            color=pcol,
+            alpha=0.38,
+            hatch="///",
+            edgecolor=pcol,
+            linewidth=0.55,
+            label=f"{plbl} — Downlink ↓ (RX)",
+            zorder=3,
+        )
+
+    ax1.set_yscale("log")
+    ax1.set_ylim(20.0, 180000.0)
+    ax1.set_yticks([30, 100, 1024, 10240, 102400])
+    ax1.set_yticklabels(["30 B", "100 B", "1 KB", "10 KB", "100 KB"])
+    ax1.axhline(1024.0, color="#64748B", linestyle=":", linewidth=1.0, alpha=0.85, zorder=2)
+    ax1.text(
+        0.012,
+        1160.0,
+        "1 KB/rd",
+        transform=ax1.get_yaxis_transform(),
+        ha="left",
+        va="bottom",
+        fontsize=7.6,
+        color="#475569",
+        fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.14", facecolor="#FFFFFF", edgecolor="none", alpha=0.88),
+    )
+    ax1.axvline(3.5, color="#94A3B8", linestyle="--", linewidth=0.9, alpha=0.7)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(names, rotation=24, ha="right", fontweight="bold")
+    ax1.set_ylabel("Traffic per Client / Round (Log Scale)")
+    ax1.set_title("A. Uplink ↑ (TX) vs Downlink ↓ (RX) Bandwidth (Non-IID)")
+    ax1.grid(axis="x", visible=False)
+
+    # Panel B: Worst-case & median peak frame size (TX vs RX) + directional % split across all 6 strategies
+    y = np.arange(len(FED_STRATEGIES))
+    strat_labels = [s[1] for s in FED_STRATEGIES]
+    h = 0.34
+    col_tx = "#0072B2"
+    col_rx = "#E69F00"
+
+    max_tx_list = []
+    max_rx_list = []
+    med_tx_list = []
+    med_rx_list = []
+    up_share_list = []
+
+    for skey, _slbl, _scol, _smk in FED_STRATEGIES:
+        tx_frames = [float(datasets[d]["regimes"]["non_iid"][skey]["max_uplink_frame_bytes"]) for d in ALL_DATASET_IDS]
+        rx_frames = [float(datasets[d]["regimes"]["non_iid"][skey]["max_downlink_frame_bytes"]) for d in ALL_DATASET_IDS]
+        tot_up = sum(float(datasets[d]["regimes"]["non_iid"][skey]["uplink_bytes"]) for d in ALL_DATASET_IDS)
+        tot_dn = sum(float(datasets[d]["regimes"]["non_iid"][skey]["downlink_bytes"]) for d in ALL_DATASET_IDS)
+        up_pct = (100.0 * tot_up / max(tot_up + tot_dn, 1.0))
+
+        max_tx_list.append(max(tx_frames))
+        max_rx_list.append(max(rx_frames))
+        med_tx_list.append(float(np.median(tx_frames)))
+        med_rx_list.append(float(np.median(rx_frames)))
+        up_share_list.append(up_pct)
+
+    ax2.barh(
+        y - h / 2.0,
+        max_tx_list,
+        height=h * 0.9,
+        color=col_tx,
+        edgecolor="#FFFFFF",
+        linewidth=0.5,
+        label="Max TX Frame (Uplink ↑)",
+        zorder=3,
+    )
+    ax2.barh(
+        y + h / 2.0,
+        max_rx_list,
+        height=h * 0.9,
+        color=col_rx,
+        alpha=0.82,
+        hatch="///",
+        edgecolor="#B45309",
+        linewidth=0.55,
+        label="Max RX Frame (Downlink ↓)",
+        zorder=3,
+    )
+    ax2.scatter(
+        med_tx_list,
+        y - h / 2.0,
+        color="#0F172A",
+        marker="D",
+        s=22,
+        zorder=5,
+        label="Median Peak Frame (◆)",
+    )
+    ax2.scatter(
+        med_rx_list,
+        y + h / 2.0,
+        color="#0F172A",
+        marker="D",
+        s=22,
+        zorder=5,
+    )
+
+    for yi, mtx, mrx, up_pct in zip(y, max_tx_list, max_rx_list, up_share_list):
+        dn_pct = 100.0 - up_pct
+        ax2.text(
+            mtx * 1.12,
+            yi - h / 2.0,
+            f"{format_bytes_short(mtx)} ({up_pct:.0f}%↑)",
+            va="center",
+            ha="left",
+            fontsize=7.3,
+            fontweight="bold",
+            color="#0F172A",
+        )
+        ax2.text(
+            mrx * 1.12,
+            yi + h / 2.0,
+            f"{format_bytes_short(mrx)} ({dn_pct:.0f}%↓)",
+            va="center",
+            ha="left",
+            fontsize=7.3,
+            color="#475569",
+        )
+
+    ax2.set_xscale("log")
+    ax2.set_xlim(40.0, 550000.0)
+    ax2.set_xticks([100, 1024, 10240, 102400])
+    ax2.set_xticklabels(["100 B", "1 KB", "10 KB", "100 KB"])
+    ax2.axvline(1024.0, color="#64748B", linestyle=":", linewidth=1.0, alpha=0.85, zorder=2)
+    ax2.set_yticks(y)
+    ax2.set_yticklabels(strat_labels, fontweight="bold", fontsize=8.4)
+    ax2.invert_yaxis()
+    ax2.set_xlabel("Worst-Case Single Frame Size (Bytes, Log Scale)")
+    ax2.set_title("B. Peak Frame TX/RX & Directional Split (%↑ / %↓)")
+    ax2.grid(axis="y", visible=False)
+    ax2.legend(loc="center right", bbox_to_anchor=(0.99, 0.50), fontsize=7.6, framealpha=0.96)
+
+    handles, labels = ax1.get_legend_handles_labels()
+    fig.suptitle(f"Directional Network Traffic Analysis: Uplink (TX) vs Downlink (RX) ({precision_label}, Non-IID)", y=1.01)
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.955),
+        ncol=3,
+        frameon=True,
+        fontsize=8.1,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.87])
+    save_fig(fig, out_path, dpi=dpi)
+
+
 def _build_markdown_section(
     data: Dict[str, Any],
     rel_plot_dir: str,
@@ -564,6 +769,29 @@ def _build_markdown_section(
         for d in ALL_DATASET_IDS
     )
     max_merge_ram = max(datasets[d]["regimes"]["non_iid"]["fed_vfdt_merge"]["client_total_kb"] for d in ALL_DATASET_IDS)
+
+    # Uplink vs Downlink directional traffic summary (Non-IID)
+    def _dir_summary(keys: Tuple[str, ...]) -> Tuple[float, float, float, float, float]:
+        tot_up = sum(float(datasets[d]["regimes"]["non_iid"][k]["uplink_bytes"]) for d in ALL_DATASET_IDS for k in keys)
+        tot_dn = sum(float(datasets[d]["regimes"]["non_iid"][k]["downlink_bytes"]) for d in ALL_DATASET_IDS for k in keys)
+        up_pct = 100.0 * tot_up / max(tot_up + tot_dn, 1.0)
+        up_bpr = [
+            float(datasets[d]["regimes"]["non_iid"][k]["uplink_bytes"])
+            / max(1, int(datasets[d]["regimes"]["non_iid"][k]["n_clients"]) * int(datasets[d]["regimes"]["non_iid"][k]["rounds"]))
+            for d in ALL_DATASET_IDS for k in keys
+        ]
+        dn_bpr = [
+            float(datasets[d]["regimes"]["non_iid"][k]["downlink_bytes"])
+            / max(1, int(datasets[d]["regimes"]["non_iid"][k]["n_clients"]) * int(datasets[d]["regimes"]["non_iid"][k]["rounds"]))
+            for d in ALL_DATASET_IDS for k in keys
+        ]
+        max_tx = max(float(datasets[d]["regimes"]["non_iid"][k]["max_uplink_frame_bytes"]) for d in ALL_DATASET_IDS for k in keys)
+        max_rx = max(float(datasets[d]["regimes"]["non_iid"][k]["max_downlink_frame_bytes"]) for d in ALL_DATASET_IDS for k in keys)
+        return up_pct, float(np.median(up_bpr)), float(np.median(dn_bpr)), max_tx, max_rx
+
+    ff_up_pct, ff_med_up, ff_med_dn, ff_max_tx, ff_max_rx = _dir_summary(("fed_forest_topm", "fed_forest_rr"))
+    co_up_pct, co_med_up, co_med_dn, co_max_tx, co_max_rx = _dir_summary(("fed_vfdt_quorum", "fed_vfdt_majority", "fed_vfdt_merit"))
+    mg_up_pct, mg_med_up, mg_med_dn, mg_max_tx, mg_max_rx = _dir_summary(("fed_vfdt_merge",))
 
     if f32_baseline is not None:
         # Compute cross-precision parity summary for Q16.16 report
@@ -617,6 +845,15 @@ def _build_markdown_section(
 - **Custo do Buffer Monolítico no `Stats-Merge` (Painéis A–B):** Em alta dimensionalidade (`Covertype`, 54 features / 7 classes), o buffer TX/RX monolítico eleva **`Stats-Merge`** para **{max_merge_ram:.1f} KB** no cliente, evidenciando o trade-off explícito entre RAM de comunicação e reconstrução estatística exata.
 
 {fourth_block}
+
+### 8.5 Tráfego Direcional: Saída (`Uplink ↑`) vs Entrada (`Downlink ↓`)
+
+![Tráfego Direcional Uplink vs Downlink]({rel_plot_dir}/05_uplink_downlink_traffic.png)
+
+- **Assimetria Estrutural por Paradigma (Painéis A–B):** Decompor o tráfego em **saída (`Uplink ↑`, cliente → servidor)** e **entrada (`Downlink ↓`, servidor → cliente)** revela perfis de rede opostos, críticos para dimensionamento de enlaces assimétricos (LoRaWAN, NB-IoT, BLE):
+  - **`Fed-Forest (M=5)` — Dominado por Entrada (`{ff_up_pct:.1f}% ↑ / {100.0 - ff_up_pct:.1f}% ↓`):** Cada cliente envia apenas 1 árvore compactada (mediana **{ff_med_up:.0f} B/rod**, pico **{format_bytes_short(ff_max_tx)}**), mas recebe $M=5$ árvores dos pares (mediana **{ff_med_dn:.0f} B/rod**, pico **{format_bytes_short(ff_max_rx)}**).
+  - **`Fed-VFDT Coordenado` — Leve e Dominado por Saída (`{co_up_pct:.1f}% ↑ / {100.0 - co_up_pct:.1f}% ↓`):** Propostas locais de split consomem mediana de **{co_med_up:.0f} B/rod** em saída (pico **{format_bytes_short(co_max_tx)}**), enquanto os broadcasts de commit do servidor ficam em apenas **{co_med_dn:.0f} B/rod** (pico **{format_bytes_short(co_max_rx)}**).
+  - **`Fed-VFDT (STATS-MERGE)` — Fortemente Assimétrico em Saída (`{mg_up_pct:.1f}% ↑ / {100.0 - mg_up_pct:.1f}% ↓`):** O upload das estatísticas suficientes das folhas ativas concentra praticamente todo o tráfego na saída (mediana **{mg_med_up:.0f} B/rod**, pico **{format_bytes_short(mg_max_tx)}** no Covertype), enquanto o downlink permanece minúsculo (mediana **{mg_med_dn:.0f} B/rod**, pico **{format_bytes_short(mg_max_rx)}**).
 """
 
 
@@ -657,6 +894,10 @@ def run(
         fourth_path = os.path.join(plots_dir, "04_strategy_heatmap_non_iid.png")
         _plot_strategy_heatmap_non_iid(data, fourth_path, precision_label, dpi)
         generated.append(fourth_path)
+
+    fifth_path = os.path.join(plots_dir, "05_uplink_downlink_traffic.png")
+    _plot_uplink_downlink_traffic(data, fifth_path, precision_label, dpi)
+    generated.append(fifth_path)
 
     rel_plot_dir = os.path.relpath(plots_dir, os.path.dirname(report_path)).replace("\\", "/")
     md_block = _build_markdown_section(
