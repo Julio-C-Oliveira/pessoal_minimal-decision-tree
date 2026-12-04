@@ -123,17 +123,17 @@ Ou execução direta via Python:
 ```
 
 ### Geração Desacoplada de Gráficos PNG (`generate_plots.py`)
-Para gerar/atualizar os 18 gráficos PNG e suas seções explicativas nos 5 relatórios diretamente a partir dos JSONs já salvos (sem re-executar nenhuma simulação):
+Para gerar/atualizar todos os gráficos PNG e suas seções explicativas nos 5 relatórios de `main_benchmark/` (incluindo tráfego direcional Uplink/Downlink) e nos 3 relatórios de `emulation/` (Cortex-M3 `float32`, Cortex-M3 `Q16.16` e ESP32) diretamente a partir dos JSONs/tabelas já salvos (sem re-executar simulações ou QEMU):
 ```bash
 make bench-plots
 ```
 Ou diretamente via Python com filtros de suíte, resolução e controle de atualização dos `.md`:
 ```bash
-# Gerar todas as 5 suítes (400 DPI padrão):
+# Gerar todas as 8 suítes (main_benchmark + emulação, 400 DPI padrão):
 ./.venv/bin/python main_benchmark/generate_plots.py
 
-# Gerar apenas suítes específicas:
-./.venv/bin/python main_benchmark/generate_plots.py --suite main,fixed,federated
+# Gerar apenas suítes específicas (ex: federado ou emulação):
+./.venv/bin/python main_benchmark/generate_plots.py --suite federated,federated-fixed,emulation
 
 # Apenas regenerar PNGs em 300 DPI sem modificar os relatórios Markdown:
 ./.venv/bin/python main_benchmark/generate_plots.py --dpi 300 --no-update-reports

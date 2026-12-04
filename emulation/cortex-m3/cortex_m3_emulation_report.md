@@ -59,3 +59,29 @@
 
 3. **Eficiência Sub-milissegundo @ 50 MHz:** Mesmo operando a 50 MHz sem FPU dedicada (emulação em software de ponto flutuante IEEE 754), o microcontrolador atingiu vazões de milhares de amostras por segundo em fluxos contínuos.
 
+<!-- PLOTS:START -->
+## 5. Análise Visual dos Resultados (ARM Cortex-M3 `float32 soft-fp` @ 50 MHz)
+
+> Gráficos gerados automaticamente a partir dos dados de emulação via `make bench-plots` (sem necessidade de re-executar o QEMU).
+
+### 5.1 Desempenho Preditivo em Hardware Emulado (Holdout vs Prequential)
+
+![Desempenho Preditivo em Hardware Emulado](plots/float32/01_predictive_performance.png)
+
+- **Classificação (Painel A):** A acurácia *holdout* no MCU varia de **64.17% a 97.30%**, mantendo forte aderência entre avaliação *holdout*, *prequential* e *Macro F1* nos 4 datasets.
+- **Regressão Contínua (Painel B):** As barras em escala logarítmica exibem `Holdout MAE`, `Prequential MAE` e `Holdout RMSE` lado a lado, com os selos de $R^2$ destacando a qualidade preditiva sob o orçamento fixo de folhas do perfil embarcado.
+
+### 5.2 Latência em Ciclos Reais (Média, p95, p99) e Throughput @ 50 MHz
+
+![Latência Média/p95/p99 e Throughput](plots/float32/02_latency_throughput.png)
+
+- **Determinismo Temporal (Painel A):** A latência média *test-then-train* fica entre **20.08 µs e 285.41 µs/amostra**, enquanto os percentis de cauda `p95`/`p99` (pico máximo `p99` de **1901.28 µs** no Covertype com 54 features) quantificam o custo transitório do teste de *Hoeffding Bound*.
+- **Vazão Contínua (Painel B):** O microcontrolador sustenta entre **3,504 e 49,801 amostras/s** em streaming online contínuo.
+
+### 5.3 Footprint da Árvore, Orçamento de SRAM e Custo Computacional (FLOPs)
+
+![Footprint, SRAM e FLOPs](plots/float32/03_embedded_resources.png)
+
+- **Pegada de Memória (Painel A):** A árvore ativa ocupa entre **450 B e 1,066 B**, operando integralmente dentro do pool estático `.bss` (**50.9 KB / 64 KB** de SRAM física) com zero alocação dinâmica no núcleo do modelo.
+- **Complexidade por Amostra (Painel B):** O custo varia de **69 a 2,250 FLOPs/amostra**, acompanhando diretamente a curva de latência medida em hardware emulado.
+<!-- PLOTS:END -->

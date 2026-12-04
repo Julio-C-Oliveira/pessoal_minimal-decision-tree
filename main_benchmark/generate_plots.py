@@ -24,10 +24,20 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from plotting import DEFAULT_DPI, plot_federated, plot_fixed_point, plot_hyperparam, plot_main
+from plotting import DEFAULT_DPI, plot_emulation, plot_federated, plot_fixed_point, plot_hyperparam, plot_main
 
 
-SUITE_ORDER = ["main", "fixed", "federated", "federated-fixed", "hyperparam"]
+SUITE_ORDER = [
+    "main",
+    "fixed",
+    "federated",
+    "federated-fixed",
+    "hyperparam",
+    "cortex-m3",
+    "cortex-m3-fixed",
+    "esp32",
+]
+EMULATION_SUITES = ["cortex-m3", "cortex-m3-fixed", "esp32"]
 
 
 def _suite_runners(base_dir: str, plots_root: str, dpi: int, update_reports: bool) -> Dict[str, Callable[[], Tuple[List[str], str]]]:
@@ -82,7 +92,11 @@ def main() -> int:
     parser.add_argument(
         "--suite",
         default="all",
-        help="Comma-separated suites to generate: all, main, fixed, federated, federated-fixed, hyperparam (default: all).",
+        help=(
+            "Comma-separated suites to generate: all, main, fixed, federated, "
+            "federated-fixed, hyperparam, emulation, cortex-m3, cortex-m3-fixed, esp32 "
+            "(default: all)."
+        ),
     )
     parser.add_argument(
         "--dpi",
@@ -106,36 +120,73 @@ def main() -> int:
     if "all" in raw:
         selected = list(SUITE_ORDER)
     else:
-        unknown = [s for s in raw if s not in SUITE_ORDER]
-        if unknown:
-            print(f"[ERROR] Unknown suite(s): {', '.join(unknown)}. Valid choices: {', '.join(SUITE_ORDER)}", file=sys.stderr)
-            return 2
-        selected = raw
+        expanded: List[str] = []
+        for s in raw:
+            if s == "emulation":
+                for es in EMULATION_SUITES:
+                    if es not in expanded:
+                        expanded.append(es)
+            elif s in SUITE_ORDER:
+                if s not in expanded:
+                    expanded.append(s)
+            else:
+                print(
+                    f"[ERROR] Unknown suite(s): {s}. Valid choices: {', '.join(SUITE_ORDER + ['emulation'])}",
+                    file=sys.stderr,
+                )
+                return 2
+        selected = expanded
 
     update_reports = not args.no_update_reports
     runners = _suite_runners(SCRIPT_DIR, args.output_dir, args.dpi, update_reports)
+    repo_root = os.path.dirname(SCRIPT_DIR)
 
     t0 = time.perf_counter()
     total_pngs = 0
+    seen_pngs = set()
     print("=" * 78)
-    print(f" KANSHO MAIN BENCHMARK PLOT GENERATOR (DPI={args.dpi}, update_reports={update_reports})")
+    print(f" KANSHO BENCHMARK & EMULATION PLOT GENERATOR (DPI={args.dpi}, update_reports={update_reports})")
     print(f" Suites: {', '.join(selected)}")
     print("=" * 78)
 
-    for suite in selected:
+    main_selected = [s for s in selected if s in runners]
+    emu_selected = [s for s in selected if s in EMULATION_SUITES]
+
+    for suite in main_selected:
         ts = time.perf_counter()
         pngs, _ = runners[suite]()
         dt = time.perf_counter() - ts
-        total_pngs += len(pngs)
+        for p in pngs:
+            seen_pngs.add(os.path.abspath(p))
         print(f"\n[✔] Suite '{suite}' ({len(pngs)} PNGs in {dt:.2f}s):")
         for p in pngs:
             size_kb = os.path.getsize(p) / 1024.0
-            rel = os.path.relpath(p, SCRIPT_DIR)
-            print(f"    - {rel:<56} ({size_kb:6.1f} KB)")
+            rel = os.path.relpath(p, repo_root)
+            print(f"    - {rel:<62} ({size_kb:6.1f} KB)")
 
+    if emu_selected:
+        ts = time.perf_counter()
+        emu_out = plot_emulation.run_all_emulation(
+            repo_root=repo_root,
+            selected_suites=emu_selected,
+            dpi=args.dpi,
+            update_report=update_reports,
+        )
+        dt = time.perf_counter() - ts
+        for suite in emu_selected:
+            pngs = emu_out.get(suite, [])
+            for p in pngs:
+                seen_pngs.add(os.path.abspath(p))
+            print(f"\n[✔] Suite '{suite}' ({len(pngs)} PNGs, batch {dt:.2f}s):")
+            for p in pngs:
+                size_kb = os.path.getsize(p) / 1024.0
+                rel = os.path.relpath(p, repo_root)
+                print(f"    - {rel:<62} ({size_kb:6.1f} KB)")
+
+    total_pngs = len(seen_pngs)
     elapsed = time.perf_counter() - t0
     print("\n" + "=" * 78)
-    print(f" Done: generated {total_pngs} PNG charts across {len(selected)} suite(s) in {elapsed:.2f}s.")
+    print(f" Done: generated {total_pngs} unique PNG charts across {len(selected)} suite(s) in {elapsed:.2f}s.")
     print("=" * 78)
     return 0
 

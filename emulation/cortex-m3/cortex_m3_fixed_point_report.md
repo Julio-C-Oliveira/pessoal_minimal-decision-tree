@@ -87,3 +87,43 @@
 
 3. **Eficiência Zero-Libm em Ponto Fixo Q16.16 @ 50 MHz:** Operando com aritmética 100% inteira (zero símbolos `__aeabi_f*`/`__aeabi_d*`, zero `_printf_float`, zero `-lm`, `-25.6%` de Flash), o Cortex-M3 atingiu vazões de **10.434 a 133.690 amostras/s** (`1.86×` a `4.48×` mais rápido que `float32 soft-fp`, média `2.86×`).
 
+<!-- PLOTS:START -->
+## 6. Análise Visual dos Resultados (ARM Cortex-M3 `Q16.16 Zero-Libm` @ 50 MHz)
+
+> Gráficos gerados automaticamente a partir dos dados de emulação via `make bench-plots` (sem necessidade de re-executar o QEMU).
+
+### 6.1 Desempenho Preditivo em Hardware Emulado (Holdout vs Prequential)
+
+![Desempenho Preditivo em Hardware Emulado](plots/fixed_point/01_predictive_performance.png)
+
+- **Classificação (Painel A):** A acurácia *holdout* no MCU varia de **64.26% a 96.82%**, mantendo forte aderência entre avaliação *holdout*, *prequential* e *Macro F1* nos 4 datasets.
+- **Regressão Contínua (Painel B):** As barras em escala logarítmica exibem `Holdout MAE`, `Prequential MAE` e `Holdout RMSE` lado a lado, com os selos de $R^2$ destacando a qualidade preditiva sob o orçamento fixo de folhas do perfil embarcado.
+
+### 6.2 Latência em Ciclos Reais (Média, p95, p99) e Throughput @ 50 MHz
+
+![Latência Média/p95/p99 e Throughput](plots/fixed_point/02_latency_throughput.png)
+
+- **Determinismo Temporal (Painel A):** A latência média *test-then-train* fica entre **7.48 µs e 95.84 µs/amostra**, enquanto os percentis de cauda `p95`/`p99` (pico máximo `p99` de **775.60 µs** no Covertype com 54 features) quantificam o custo transitório do teste de *Hoeffding Bound*.
+- **Vazão Contínua (Painel B):** O microcontrolador sustenta entre **10,434 e 133,690 amostras/s** em streaming online contínuo.
+
+### 6.3 Footprint da Árvore, Orçamento de SRAM e Custo Computacional (FLOPs)
+
+![Footprint, SRAM e FLOPs](plots/fixed_point/03_embedded_resources.png)
+
+- **Pegada de Memória (Painel A):** A árvore ativa ocupa entre **406 B e 1,110 B**, operando integralmente dentro do pool estático `.bss` (**57.0 KB / 64 KB** de SRAM física) com zero alocação dinâmica no núcleo do modelo.
+- **Complexidade por Amostra (Painel B):** O custo varia de **69 a 2,250 FLOPs/amostra**, acompanhando diretamente a curva de latência medida em hardware emulado.
+
+### 6.4 Comparativo A/B no Cortex-M3: Footprint ELF e Speedup `Q16.16` vs `float32 soft-fp`
+
+![Comparativo A/B ELF e Speedup Cortex-M3](plots/fixed_point/04_ab_elf_and_speedup.png)
+
+- **Redução de Flash sem `libm` (Painel A):** A compilação `Q16.16` reduz `.text` em **-25.6%** (`64.7 KB → 48.1 KB`) e `.data` em **-77.8%**, mantendo `.bss` rigorosamente idêntica (**0 B** de overhead) com **0 símbolos** `soft-fp`/`libm`.
+- **Aceleração Real @ 50 MHz (Painel B):** O motor inteiro entrega speedup médio de **2.86×** (**1.86× a 4.48×**) na latência média e até **4.18×** na cauda `p99`.
+
+### 6.5 Comparativo Cruzado entre Arquiteturas: Cortex-M3 (`float32` / `Q16.16`) vs ESP32 (`Tier 8`)
+
+![Comparativo Cruzado Cortex-M3 vs ESP32](../plots/cross_mcu_comparison.png)
+
+- **Eficiência por MHz (Painéis A–C):** Operando a apenas **50 MHz**, o **Cortex-M3 `Q16.16`** (Tier 4) atinge latência média de **7.48–95.84 µs** e até **133,690 amostras/s**, superando o **ESP32 `float32` @ 240 MHz** (Tier 8: **32.27–509.75 µs**) em velocidade bruta graças ao perfil enxuto de 4 folhas e aritmética inteira pura sem sobrecarga de RTOS.
+- **Compromisso SRAM vs Capacidade Preditiva (Painel D):** O **ESP32 Tier 8** (**110.8 KB `.bss`** em 320 KB de SRAM) aproveita o dobro de folhas ativas para elevar a generalização em regressão não-linear complexa (**Bikes**, **Appliances Energy** e **NYC Taxi**), enquanto o **Cortex-M3 Tier 4** (**48.5 KB** `ht_tree_t` em 64 KB de SRAM) preserva paridade quase integral em classificação.
+<!-- PLOTS:END -->
